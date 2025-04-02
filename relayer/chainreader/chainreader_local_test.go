@@ -18,8 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/sha3"
 
+	"github.com/smartcontractkit/chainlink-aptos/relayer/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
-	commontypes "github.com/smartcontractkit/chainlink-common/pkg/types"
+	"github.com/smartcontractkit/chainlink-common/pkg/types"
 	"github.com/smartcontractkit/chainlink-common/pkg/types/query"
 	"github.com/smartcontractkit/chainlink-common/pkg/types/query/primitives"
 
@@ -82,8 +83,8 @@ func runGetLatestValueTest(t *testing.T, logger logger.Logger, rpcUrl string, ac
 
 	getClient := func() (aptos.AptosRpcClient, error) { return rateLimitedClient, nil }
 
-	txmConfig := txm.DefaultConfigSet
-	txmgr, err := txm.New(logger, keystore, txmConfig, getClient)
+	txmConfig := config.Defaults().TransactionManager
+	txmgr, err := txm.New(logger, keystore, *txmConfig, getClient)
 	require.NoError(t, err)
 
 	err = txmgr.Start(context.Background())
@@ -112,7 +113,7 @@ func runGetLatestValueTest(t *testing.T, logger logger.Logger, rpcUrl string, ac
 		time.Sleep(time.Second * 1)
 		status, err := txmgr.GetStatus(txId)
 		require.NoError(t, err)
-		if status != commontypes.Unconfirmed {
+		if status != types.Unconfirmed {
 			confirmed = true
 			break
 		}
@@ -258,13 +259,13 @@ func runGetLatestValueTest(t *testing.T, logger logger.Logger, rpcUrl string, ac
 		},
 	}
 
-	binding := commontypes.BoundContract{
+	binding := types.BoundContract{
 		Name:    "testContract",
 		Address: accountAddress.String(),
 	}
 
 	chainReader := NewChainReader(logger, rateLimitedClient, config)
-	err = chainReader.Bind(context.Background(), []commontypes.BoundContract{binding})
+	err = chainReader.Bind(context.Background(), []types.BoundContract{binding})
 	require.NoError(t, err)
 
 	confidenceLevel := primitives.Finalized
@@ -386,8 +387,8 @@ func runGetLatestValueTest(t *testing.T, logger logger.Logger, rpcUrl string, ac
 		var retBytes []byte
 		var retBytesSlice [][]byte
 
-		request := commontypes.BatchGetLatestValuesRequest{
-			commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()}: {
+		request := types.BatchGetLatestValuesRequest{
+			types.BoundContract{Name: "testContract", Address: accountAddress.String()}: {
 				{
 					ReadName:  "echo_u64",
 					Params:    struct{ Value1 uint64 }{Value1: 42},
@@ -419,7 +420,7 @@ func runGetLatestValueTest(t *testing.T, logger logger.Logger, rpcUrl string, ac
 		result, err := chainReader.BatchGetLatestValues(context.Background(), request)
 		require.NoError(t, err)
 
-		batchResults := result[commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()}]
+		batchResults := result[types.BoundContract{Name: "testContract", Address: accountAddress.String()}]
 		require.Len(t, batchResults, 5)
 
 		require.Equal(t, uint64(42), retUint64)
@@ -546,7 +547,7 @@ func runQueryKeyTest(t *testing.T, logger logger.Logger, rpcUrl string, accountA
 	}
 
 	chainReader := NewChainReader(logger, rateLimitedClient, config)
-	err = chainReader.Bind(context.Background(), []commontypes.BoundContract{
+	err = chainReader.Bind(context.Background(), []types.BoundContract{
 		{Name: "testContract", Address: accountAddress.String()},
 	})
 	require.NoError(t, err)
@@ -558,7 +559,7 @@ func runQueryKeyTest(t *testing.T, logger logger.Logger, rpcUrl string, accountA
 		for offset := uint64(0); ; offset += pageSize {
 			sequences, err := chainReader.QueryKey(
 				context.Background(),
-				commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()},
+				types.BoundContract{Name: "testContract", Address: accountAddress.String()},
 				query.KeyFilter{
 					Key: "SingleValueEvent",
 					Expressions: []query.Expression{{
@@ -591,7 +592,7 @@ func runQueryKeyTest(t *testing.T, logger logger.Logger, rpcUrl string, accountA
 	t.Run("Get newest event with offset", func(t *testing.T) {
 		sequences, err := chainReader.QueryKey(
 			context.Background(),
-			commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()},
+			types.BoundContract{Name: "testContract", Address: accountAddress.String()},
 			query.KeyFilter{
 				Key: "SingleValueEvent",
 				Expressions: []query.Expression{{
@@ -616,7 +617,7 @@ func runQueryKeyTest(t *testing.T, logger logger.Logger, rpcUrl string, accountA
 	t.Run("Get events sorted in desc", func(t *testing.T) {
 		sequences, err := chainReader.QueryKey(
 			context.Background(),
-			commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()},
+			types.BoundContract{Name: "testContract", Address: accountAddress.String()},
 			query.KeyFilter{Key: "SingleValueEvent"},
 			query.LimitAndSort{
 				Limit: query.CountLimit(10),
@@ -653,7 +654,7 @@ func runQueryKeyTest(t *testing.T, logger logger.Logger, rpcUrl string, accountA
 		for attempt := 0; attempt < maxAttempts && !success; attempt++ {
 			sequences, err := chainReader.QueryKey(
 				context.Background(),
-				commontypes.BoundContract{Name: "testContract", Address: accountAddress.String()},
+				types.BoundContract{Name: "testContract", Address: accountAddress.String()},
 				query.KeyFilter{Key: "SingleValueEvent"},
 				query.LimitAndSort{
 					Limit: query.CountLimit(50),
@@ -707,7 +708,7 @@ func TestLoopChainReaderLocal(t *testing.T) {
 	keystore := testutils.NewTestKeystore(t)
 	keystore.AddKey(privKey)
 	getClient := func() (aptos.AptosRpcClient, error) { return rlClient, nil }
-	txmgr, err := txm.New(lg, keystore, txm.DefaultConfigSet, getClient)
+	txmgr, err := txm.New(lg, keystore, *config.Defaults().TransactionManager, getClient)
 	require.NoError(t, err)
 	err = txmgr.Start(context.Background())
 	require.NoError(t, err)
@@ -731,7 +732,7 @@ func TestLoopChainReaderLocal(t *testing.T) {
 		time.Sleep(time.Second)
 		status, err := txmgr.GetStatus(txID)
 		require.NoError(t, err)
-		if status != commontypes.Unconfirmed {
+		if status != types.Unconfirmed {
 			confirmed = true
 			break
 		}
@@ -781,11 +782,11 @@ func TestLoopChainReaderLocal(t *testing.T) {
 
 	chainReader := NewChainReader(lg, rlClient, config)
 	loopReader := loop.NewLoopChainReader(lg, chainReader)
-	binding := commontypes.BoundContract{
+	binding := types.BoundContract{
 		Name:    "testContract",
 		Address: acctAddr.String(),
 	}
-	err = loopReader.Bind(context.Background(), []commontypes.BoundContract{binding})
+	err = loopReader.Bind(context.Background(), []types.BoundContract{binding})
 	require.NoError(t, err)
 	confidenceLevel := primitives.Finalized
 
@@ -850,7 +851,7 @@ func TestLoopChainReaderLocal(t *testing.T) {
 
 func initTxManager(t *testing.T, logger logger.Logger, keystore *testutils.TestKeystore, client aptos.AptosRpcClient) *txm.AptosTxm {
 	getClient := func() (aptos.AptosRpcClient, error) { return client, nil }
-	txmgr, err := txm.New(logger, keystore, txm.DefaultConfigSet, getClient)
+	txmgr, err := txm.New(logger, keystore, *config.Defaults().TransactionManager, getClient)
 	require.NoError(t, err)
 	err = txmgr.Start(context.Background())
 	require.NoError(t, err)
@@ -880,16 +881,16 @@ func waitForTx(t *testing.T, txmgr *txm.AptosTxm, txId string) {
 		time.Sleep(time.Second)
 		status, err := txmgr.GetStatus(txId)
 		require.NoError(t, err)
-		if status != commontypes.Unconfirmed {
+		if status != types.Unconfirmed {
 			confirmed = true
 			break
 		}
 	}
 	require.True(t, confirmed)
 }
-func getSampleTxMetadata() *commontypes.TxMeta {
+func getSampleTxMetadata() *types.TxMeta {
 	workflowID := "sample-workflow-id"
-	return &commontypes.TxMeta{
+	return &types.TxMeta{
 		WorkflowExecutionID: &workflowID,
 		GasLimit:            big.NewInt(21000),
 	}

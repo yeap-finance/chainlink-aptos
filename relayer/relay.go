@@ -181,3 +181,7 @@ func (r *relayer) ListNodeStatuses(ctx context.Context, pageSize int32, pageToke
 func (r *relayer) Transact(ctx context.Context, from, to string, amount *big.Int, balanceCheck bool) error {
 	return r.chain.Transact(ctx, from, to, amount, balanceCheck)
 }
+
+func (r *relayer) EVM() (types.EVMService, error) {
+	return nil, errors.New("unimplemented")
+}

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"slices"
 	"strings"
@@ -12,27 +13,26 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/smartcontractkit/chainlink-common/pkg/config"
+	"github.com/smartcontractkit/chainlink-common/pkg/config/configtest"
 
 	"github.com/smartcontractkit/chainlink-aptos/relayer/monitor"
-	"github.com/smartcontractkit/chainlink-aptos/relayer/txm"
 	"github.com/smartcontractkit/chainlink-aptos/relayer/write_target"
 )
 
 // Name of the chain family (e.g., "ethereum", "solana", "aptos")
 const ChainFamilyName = "aptos"
 
-var DefaultConfigSet = ConfigSet{
-	TransactionManager: txm.DefaultConfigSet,
-	BalanceMonitor: monitor.GenericBalanceConfig{
-		BalancePollPeriod: *config.MustNewDuration(10 * time.Second),
-	},
-	WriteTargetCap: write_target.DefaultConfigSet,
+var defaults TOMLConfig
+
+func init() {
+	if err := configtest.DocDefaultsOnly(strings.NewReader(docsTOML), &defaults, config.DecodeTOML); err != nil {
+		log.Fatalf("Failed to initialize defaults from docs: %v", err)
+	}
 }
 
-type ConfigSet struct { //nolint:revive
-	TransactionManager txm.Config
-	BalanceMonitor     monitor.GenericBalanceConfig
-	WriteTargetCap     write_target.Config
+func Defaults() (c TOMLConfig) {
+	c.SetFrom(&defaults)
+	return
 }
 
 type WorkflowConfig struct {
@@ -42,10 +42,69 @@ type WorkflowConfig struct {
 }
 
 type Chain struct {
-	TransactionManager *txm.Config
+	TransactionManager *TxmConfig
 	BalanceMonitor     *monitor.GenericBalanceConfig
 	WriteTargetCap     *write_target.Config
 	Workflow           *WorkflowConfig
+}
+
+type TxmConfig struct {
+	BroadcastChanSize uint
+	ConfirmPollSecs   *uint // Deprecated: use ConfirmPoll
+	ConfirmPoll       *config.Duration
+
+	DefaultMaxGasAmount uint64
+	MaxSimulateAttempts uint
+
+	MaxSubmitRetryAttempts uint
+	SubmitDelayDuration    *config.Duration
+	TxExpirationSecs       *uint64 // Deprecated: use TxExpiration
+	TxExpiration           *config.Duration
+	MaxTxRetryAttempts     uint64
+	PruneIntervalSecs      *uint64 // Deprecated: use PruneInterval
+	PruneInterval          *config.Duration
+	PruneTxExpirationSecs  *uint64 // Deprecated: use PruneTxExpiration
+	PruneTxExpiration      *config.Duration
+}
+
+func (c *TxmConfig) ValidateConfig() (err error) {
+	if c.ConfirmPollSecs != nil && c.ConfirmPoll != nil {
+		err = errors.Join(err, errors.New("only one of ConfirmPollSecs and Confirm may be set"))
+	} else if c.ConfirmPollSecs != nil {
+		d, err2 := config.NewDuration(time.Duration(*c.ConfirmPollSecs) * time.Second)
+		if err2 != nil {
+			err = errors.Join(err, fmt.Errorf("ConfirmPollSecs must be a positive number: %w", err2))
+		}
+		c.ConfirmPoll = &d
+	}
+	if c.TxExpirationSecs != nil && c.TxExpiration != nil {
+		err = errors.Join(err, errors.New("only one of TxExpirationSecs and TxExpiration may be set"))
+	} else if c.TxExpirationSecs != nil {
+		d, err2 := config.NewDuration(time.Duration(*c.TxExpirationSecs) * time.Second)
+		if err2 != nil {
+			err = errors.Join(err, fmt.Errorf("TxExpirationSecs must be a positive number: %w", err2))
+		}
+		c.TxExpiration = &d
+	}
+	if c.PruneIntervalSecs != nil && c.PruneInterval != nil {
+		err = errors.Join(err, errors.New("only one of PruneIntervalSecs and PruneInterval may be set"))
+	} else if c.PruneIntervalSecs != nil {
+		d, err2 := config.NewDuration(time.Duration(*c.PruneIntervalSecs) * time.Second)
+		if err2 != nil {
+			err = errors.Join(err, fmt.Errorf("PruneIntervalSecs must be a positive number: %w", err2))
+		}
+		c.PruneInterval = &d
+	}
+	if c.PruneTxExpirationSecs != nil && c.PruneTxExpiration != nil {
+		err = errors.Join(err, errors.New("only one of PruneTxExpirationSecs and PruneTxExpiration may be set"))
+	} else if c.PruneTxExpirationSecs != nil {
+		d, err2 := config.NewDuration(time.Duration(*c.PruneTxExpirationSecs) * time.Second)
+		if err2 != nil {
+			err = errors.Join(err, fmt.Errorf("PruneTxExpirationSecs must be a positive number: %w", err2))
+		}
+		c.PruneTxExpiration = &d
+	}
+	return
 }
 
 type Node struct {
@@ -176,15 +235,9 @@ func (c *TOMLConfig) SetFrom(f *TOMLConfig) {
 }
 
 func (c *TOMLConfig) SetDefaults() {
-	if c.TransactionManager == nil {
-		c.TransactionManager = &DefaultConfigSet.TransactionManager
-	}
-	if c.BalanceMonitor == nil {
-		c.BalanceMonitor = &DefaultConfigSet.BalanceMonitor
-	}
-	if c.WriteTargetCap == nil {
-		c.WriteTargetCap = &DefaultConfigSet.WriteTargetCap
-	}
+	cfg := Defaults()
+	cfg.SetFrom(c)
+	*c = cfg
 
 	// Set network name defaults
 	if c.NetworkName == "" {
