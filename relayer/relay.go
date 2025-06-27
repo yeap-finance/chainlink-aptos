@@ -23,6 +23,7 @@ import (
 var _ types.Relayer = (*relayer)(nil) //nolint:staticcheck
 
 type relayer struct {
+	types.UnimplementedRelayer
 	chain chain.Chain
 	lggr  logger.Logger
 
