@@ -20,6 +20,6 @@ owner_secondary = "0x22"
 [dependencies]
 AptosFramework = { git = "https://github.com/aptos-labs/aptos-core.git", rev = "mainnet", subdir = "aptos-move/framework/aptos-framework" }
 ChainlinkPlatform = { local = "../platform" }
-ChainlinkPlatformSecondary = { local = "../platform_secondary" }
+ChainlinkPlatformB = { local = "../platform_secondary" }
 
 [dev-dependencies]
